@@ -61,7 +61,7 @@ if (isset($_GET['get_booking_details'])) {
             LEFT JOIN airpots arr_air ON f.arrival_airport_id = arr_air.airpot_id
             WHERE b.booking_id = '" . $booking_id . "'
         ");
-        $booking = $resBooking ? $resBooking->fetch() : null;
+        $booking = $resBooking ? $resBooking->fetch(PDO::FETCH_ASSOC) : null;
         if (!$booking) {
             echo json_encode(['status' => 'error', 'message' => 'Booking not found.']);
             exit;
@@ -74,7 +74,7 @@ if (isset($_GET['get_booking_details'])) {
             LEFT JOIN gender g ON p.gender_gender_id = g.gender_id
             WHERE p.bookings_booking_id = '" . $booking_id . "'
         ");
-        $passengers = $resPassengers ? $resPassengers->fetchAll() : [];
+        $passengers = $resPassengers ? $resPassengers->fetchAll(PDO::FETCH_ASSOC) : [];
 
         // Fetch payment details
         $resPayment = Database::search("
@@ -84,7 +84,7 @@ if (isset($_GET['get_booking_details'])) {
             WHERE pay.bookings_booking_id = '" . $booking_id . "'
             LIMIT 1
         ");
-        $payment = $resPayment ? $resPayment->fetch() : null;
+        $payment = $resPayment ? $resPayment->fetch(PDO::FETCH_ASSOC) : null;
 
         echo json_encode([
             'status' => 'success',
@@ -379,10 +379,10 @@ try {
     // Dropdowns (always needed for forms)
     // Dropdowns (always needed for forms)
     $stmtAirlines = Database::search("SELECT * FROM airlines ORDER BY airline_name ASC");
-    $airlines_list = $stmtAirlines ? $stmtAirlines->fetchAll() : [];
+    $airlines_list = $stmtAirlines ? $stmtAirlines->fetchAll(PDO::FETCH_ASSOC) : [];
 
     $stmtAirports = Database::search("SELECT * FROM airpots ORDER BY city ASC");
-    $airports_list = $stmtAirports ? $stmtAirports->fetchAll() : [];
+    $airports_list = $stmtAirports ? $stmtAirports->fetchAll(PDO::FETCH_ASSOC) : [];
 
     // Compute live global metrics (Active Flights, Bookings Count, Total Revenue, Load Factor)
     $stmtActive = Database::search("SELECT COUNT(*) FROM flights");
@@ -414,7 +414,7 @@ try {
             LEFT JOIN airpots arr_air ON f.arrival_airport_id = arr_air.airpot_id
             ORDER BY f.flight_id DESC LIMIT 5
         ");
-        $flights_list = $stmtFlights ? $stmtFlights->fetchAll() : [];
+        $flights_list = $stmtFlights ? $stmtFlights->fetchAll(PDO::FETCH_ASSOC) : [];
 
         $stmtRecent = Database::search("
             SELECT b.booking_id, b.booking_reference, b.booking_date, b.total_amount, bs.booking_status_name, b.booking_status_booking_status_id, f.flight_name, p.first_name, p.last_name
@@ -424,7 +424,7 @@ try {
             LEFT JOIN passengers p ON p.bookings_booking_id = b.booking_id
             ORDER BY b.booking_date DESC LIMIT 5
         ");
-        $recent_bookings = $stmtRecent ? $stmtRecent->fetchAll() : [];
+        $recent_bookings = $stmtRecent ? $stmtRecent->fetchAll(PDO::FETCH_ASSOC) : [];
     }
 
     // 2. Flights View Data
@@ -437,7 +437,7 @@ try {
             LEFT JOIN airpots arr_air ON f.arrival_airport_id = arr_air.airpot_id
             ORDER BY f.flight_id DESC
         ");
-        $flights_list = $stmtAllFlights ? $stmtAllFlights->fetchAll() : [];
+        $flights_list = $stmtAllFlights ? $stmtAllFlights->fetchAll(PDO::FETCH_ASSOC) : [];
     }
 
     // 3. Bookings View Data
@@ -450,10 +450,10 @@ try {
             JOIN users u ON b.users_user_id = u.user_id
             ORDER BY b.booking_date DESC
         ");
-        $bookings_list = $stmtAllBookings ? $stmtAllBookings->fetchAll() : [];
+        $bookings_list = $stmtAllBookings ? $stmtAllBookings->fetchAll(PDO::FETCH_ASSOC) : [];
         
         $stmtStatuses = Database::search("SELECT * FROM booking_status ORDER BY booking_status_id ASC");
-        $statuses_list = $stmtStatuses ? $stmtStatuses->fetchAll() : [];
+        $statuses_list = $stmtStatuses ? $stmtStatuses->fetchAll(PDO::FETCH_ASSOC) : [];
     }
 
     // 4. Customers View Data
@@ -469,7 +469,7 @@ try {
             GROUP BY u.user_id
             ORDER BY total_spent DESC, total_bookings DESC
         ");
-        $customers_list = $stmtCustomers ? $stmtCustomers->fetchAll() : [];
+        $customers_list = $stmtCustomers ? $stmtCustomers->fetchAll(PDO::FETCH_ASSOC) : [];
     }
 
     // 5. Revenue View Data
@@ -483,7 +483,7 @@ try {
             ORDER BY DATE_FORMAT(booking_date, '%Y-%m') ASC
             LIMIT 6
         ");
-        $monthly_revenue = $stmtMonths ? $stmtMonths->fetchAll() : [];
+        $monthly_revenue = $stmtMonths ? $stmtMonths->fetchAll(PDO::FETCH_ASSOC) : [];
 
         // Revenue by Route
         $stmtRoutes = Database::search("
@@ -497,7 +497,7 @@ try {
             ORDER BY route_revenue DESC
             LIMIT 5
         ");
-        $route_revenue = $stmtRoutes ? $stmtRoutes->fetchAll() : [];
+        $route_revenue = $stmtRoutes ? $stmtRoutes->fetchAll(PDO::FETCH_ASSOC) : [];
 
         // Revenue by Airline
         $stmtAirlinesRev = Database::search("
@@ -510,13 +510,13 @@ try {
             ORDER BY airline_revenue DESC
             LIMIT 5
         ");
-        $airline_revenue = $stmtAirlinesRev ? $stmtAirlinesRev->fetchAll() : [];
+        $airline_revenue = $stmtAirlinesRev ? $stmtAirlinesRev->fetchAll(PDO::FETCH_ASSOC) : [];
     }
 
     // 6. Settings View Data
     if ($view === 'settings') {
         $stmtAgent = Database::search("SELECT * FROM users WHERE user_id = '" . $_SESSION['user_id'] . "'");
-        $agent_profile = $stmtAgent ? $stmtAgent->fetch() : null;
+        $agent_profile = $stmtAgent ? $stmtAgent->fetch(PDO::FETCH_ASSOC) : null;
     }
 
 } catch (Exception $e) {

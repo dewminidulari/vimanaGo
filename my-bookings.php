@@ -71,7 +71,7 @@ try {
         WHERE b.users_user_id = '" . $_SESSION['user_id'] . "'
         ORDER BY b.booking_date DESC
     ");
-    $bookings = $resultBookings ? $resultBookings->fetchAll() : [];
+    $bookings = $resultBookings ? $resultBookings->fetchAll(PDO::FETCH_ASSOC) : [];
 } catch (Exception $e) {
     $bookings = [];
 }

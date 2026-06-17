@@ -5,91 +5,30 @@ if (file_exists($localConfigFile)) {
     require_once $localConfigFile;
 }
 
-class DatabaseResult {
-    private mysqli_result $result;
-
-    public function __construct(mysqli_result $result) {
-        $this->result = $result;
-    }
-
-    public function fetch($mode = null) {
-        return $this->result->fetch_assoc();
-    }
-
-    public function fetchAll($mode = null) {
-        return $this->result->fetch_all(MYSQLI_ASSOC);
-    }
-
-    public function fetchColumn() {
-        $row = $this->result->fetch_row();
-        if ($row === null) {
-            return false;
-        }
-        return $row[0];
-    }
-}
-
-class DatabaseConnection {
-    private mysqli $connection;
-    private bool $inTransaction = false;
-
-    public function __construct() {
-        $dbHost = defined('DB_HOST') ? DB_HOST : 'localhost';
-        $dbName = defined('DB_NAME') ? DB_NAME : 'vimanago_db';
-        $dbPort = defined('DB_PORT') ? (int) DB_PORT : 3306;
-        $dbCharset = defined('DB_CHARSET') ? DB_CHARSET : 'utf8mb4';
-        $dbUsername = defined('DB_USER') ? DB_USER : 'root';
-        $dbPassword = defined('DB_PASSWORD') ? DB_PASSWORD : '';
-
-        mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-        $this->connection = new mysqli($dbHost, $dbUsername, $dbPassword, $dbName, $dbPort);
-        $this->connection->set_charset($dbCharset);
-    }
-
-    public function query(string $sql) {
-        $result = $this->connection->query($sql);
-        if ($result instanceof mysqli_result) {
-            return new DatabaseResult($result);
-        }
-        return $result;
-    }
-
-    public function exec(string $sql) {
-        $this->connection->query($sql);
-        return $this->connection->affected_rows;
-    }
-
-    public function beginTransaction() {
-        $this->connection->begin_transaction();
-        $this->inTransaction = true;
-    }
-
-    public function commit() {
-        $this->connection->commit();
-        $this->inTransaction = false;
-    }
-
-    public function rollBack() {
-        $this->connection->rollback();
-        $this->inTransaction = false;
-    }
-
-    public function inTransaction() {
-        return $this->inTransaction;
-    }
-
-    public function lastInsertId() {
-        return $this->connection->insert_id;
-    }
-}
-
 class Database {
 
     public static $connection;
 
+    /**
+     * Get the PDO database connection instance.
+     * @return PDO
+     */
     public static function getPDO() {
         if (!isset(self::$connection)) {
-            self::$connection = new DatabaseConnection();
+            $dbHost = defined('DB_HOST') ? DB_HOST : 'localhost';
+            $dbName = defined('DB_NAME') ? DB_NAME : 'vimanago_db';
+            $dbPort = defined('DB_PORT') ? DB_PORT : '3306';
+            $dbCharset = defined('DB_CHARSET') ? DB_CHARSET : 'utf8mb4';
+            $dbUsername = defined('DB_USER') ? DB_USER : 'root';
+            $dbPassword = defined('DB_PASSWORD') ? DB_PASSWORD : '';
+
+            $dsn = "mysql:host={$dbHost};dbname={$dbName};charset={$dbCharset};port={$dbPort}";
+            $options = [
+                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES   => false,
+            ];
+            self::$connection = new PDO($dsn, $dbUsername, $dbPassword, $options);
         }
         return self::$connection;
     }
@@ -99,13 +38,13 @@ class Database {
     }
 
     public static function iud($q) {
-        $db = self::getPDO();
-        return $db->exec($q);
+        $pdo = self::getPDO();
+        return $pdo->exec($q);
     }
 
     public static function search($q) {
-        $db = self::getPDO();
-        return $db->query($q);
+        $pdo = self::getPDO();
+        return $pdo->query($q);
     }
 
 }

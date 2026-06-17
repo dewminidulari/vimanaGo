@@ -2,7 +2,7 @@
 require_once 'connection.php'; 
 try {
     $stmtAirports = Database::search("SELECT * FROM airpots ORDER BY city ASC");
-    $airports = $stmtAirports->fetchAll();
+    $airports = $stmtAirports->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $airports = [];
 }
@@ -68,7 +68,7 @@ if (!function_exists('getMinPrice')) {
   <section class="hero">
     <div class="container hero-grid">
       <div>
-
+        <span class="hero-eyebrow"><span class="dot"></span> Built in Sri Lanka, for Sri Lankan travelers</span>
         <h1>Find your next <span class="accent">flight</span>,<br />book it in minutes.</h1>
         <p class="lead">Compare fares across SriLankan Airlines, Emirates, Qatar, Singapore Airlines and more. Pay in rupees. Manage everything from one dashboard.</p>
         <div class="hero-cta">

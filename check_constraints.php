@@ -6,7 +6,7 @@ try {
           FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE 
           WHERE TABLE_SCHEMA = 'vimanago_db' AND REFERENCED_TABLE_NAME IS NOT NULL";
     $stmt = $db->query($q);
-    $res = $stmt->fetchAll();
+    $res = $stmt->fetchAll(PDO::FETCH_ASSOC);
     print_r($res);
 } catch (Exception $e) {
     echo "Error: " . $e->getMessage() . "\n";

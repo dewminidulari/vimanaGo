@@ -46,7 +46,7 @@ if (!empty($date)) {
 
 $sql .= " ORDER BY f.price ASC";
 $result = Database::search($sql);
-$flights = $result ? $result->fetchAll() : [];
+$flights = $result ? $result->fetchAll(PDO::FETCH_ASSOC) : [];
 
 // If no results, show fallback options
 $fallback_type = 'none';
@@ -66,7 +66,7 @@ if (empty($flights)) {
             WHERE dep_air.airpot_code = '" . $from . "' AND arr_air.airpot_code = '" . $to . "'
             ORDER BY f.price ASC
         ");
-        $flights = $resultFallback ? $resultFallback->fetchAll() : [];
+        $flights = $resultFallback ? $resultFallback->fetchAll(PDO::FETCH_ASSOC) : [];
         if (!empty($flights)) {
             $fallback_type = 'route';
         }
