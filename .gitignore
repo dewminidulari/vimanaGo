@@ -1,0 +1,6 @@
+connection.local.php
+.env
+*.log
+*.cache
+vendor/
+node_modules/
