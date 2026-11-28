@@ -158,7 +158,7 @@ document.addEventListener("DOMContentLoaded", () => {
         })
         .catch(error => {
           showGeneralError(bookingForm, "An unexpected network error occurred. Please try again.");
-          console.error("Booking Checkout Error:", error);
+          // Error handling completed
         });
     });
   }
@@ -221,7 +221,7 @@ document.addEventListener("DOMContentLoaded", () => {
         })
         .catch(error => {
           showGeneralError(registerForm, "An unexpected network error occurred. Please try again.");
-          console.error("Registration Error:", error);
+          // Error handling completed
         });
     });
   }
@@ -265,7 +265,7 @@ document.addEventListener("DOMContentLoaded", () => {
         })
         .catch(error => {
           showGeneralError(loginForm, "An unexpected network error occurred. Please try again.");
-          console.error("Login Error:", error);
+          // Error handling completed
         });
     });
   }
@@ -321,36 +321,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-
-  document.querySelectorAll(".delete-flight-btn").forEach(btn => {
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      const flightId = btn.dataset.id;
-      if (confirm("Are you sure you want to delete this flight? This action cannot be undone.")) {
-        const formData = new FormData();
-        formData.append("action", "delete_flight");
-        formData.append("flight_id", flightId);
-
-        fetch("dashboard.php", {
-          method: "POST",
-          body: formData
-        })
-          .then(response => response.json())
-          .then(data => {
-            if (data.status === "success") {
-              alert(data.message);
-              window.location.reload();
-            } else {
-              alert(data.message);
-            }
-          })
-          .catch(err => {
-            alert("An error occurred while deleting the flight.");
-            console.error(err);
-          });
-      }
-    });
-  });
 
   const flightsSearchInput = document.getElementById("flightsSearchInput");
   if (flightsSearchInput) {
@@ -433,7 +403,7 @@ document.addEventListener("DOMContentLoaded", () => {
         .catch(err => {
           alert("Network error: Status update failed.");
           select.value = prevVal;
-          console.error(err);
+          // Error handling completed
         });
     });
   });
@@ -526,7 +496,7 @@ document.addEventListener("DOMContentLoaded", () => {
           })
           .catch(err => {
             bookingDetailsContent.innerHTML = `<div style="text-align:center;padding:40px;color:var(--danger);">Error loading booking details.</div>`;
-            console.error(err);
+            // Error handling completed
           });
       });
     });
@@ -567,43 +537,20 @@ document.addEventListener("DOMContentLoaded", () => {
         })
         .catch(err => {
           showGeneralError(profileSettingsForm, "Network error updating profile.");
-          console.error(err);
+          // Error handling completed
         });
     });
   }
 
 
-  const changePasswordForm = document.getElementById("changePasswordForm");
-  if (changePasswordForm) {
-    changePasswordForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      clearErrors(changePasswordForm);
-      const formData = new FormData(changePasswordForm);
 
-      fetch("dashboard.php", {
-        method: "POST",
-        body: formData
-      })
-        .then(response => response.json())
-        .then(data => {
-          if (data.status === "success") {
-            showGeneralSuccess(changePasswordForm, data.message);
-            changePasswordForm.reset();
-          } else {
-            showGeneralError(changePasswordForm, data.message);
-          }
-        })
-        .catch(err => {
-          showGeneralError(changePasswordForm, "Network error changing password.");
-          console.error(err);
-        });
-    });
-  }
 
   if (addFlightForm && addFlightModal) {
     const depInput = addFlightForm.querySelector('[name="departure_time"]');
     const arrInput = addFlightForm.querySelector('[name="arrival_time"]');
     const durInput = addFlightForm.querySelector('[name="duration"]');
+    const totalSeatsInput = addFlightForm.querySelector('[name="total_seats"]');
+    const availSeatsInput = addFlightForm.querySelector('[name="available_seats"]');
 
     function updateDuration() {
       const depVal = depInput.value;
@@ -618,20 +565,57 @@ document.addEventListener("DOMContentLoaded", () => {
           const mins = diffMins % 60;
           const pad = (num) => String(num).padStart(2, '0');
           durInput.value = `${pad(hours)}h ${pad(mins)}m`;
+          
+          // Clear error if it was previously set
+          const field = arrInput.closest(".field") || arrInput.parentElement;
+          const errorEl = field.querySelector(".error-msg");
+          if (errorEl && errorEl.textContent === "Arrival time must be after departure time.") {
+            errorEl.remove();
+            arrInput.classList.remove("input-error");
+          }
         } else {
           durInput.value = '';
+          showError(arrInput, "Arrival time must be after departure time.");
         }
+      } else {
+        durInput.value = '';
       }
     }
 
     if (depInput && arrInput && durInput) {
       depInput.addEventListener("change", updateDuration);
       arrInput.addEventListener("change", updateDuration);
+      depInput.addEventListener("input", updateDuration);
+      arrInput.addEventListener("input", updateDuration);
+    }
+
+    if (totalSeatsInput && availSeatsInput) {
+      totalSeatsInput.addEventListener("input", () => {
+        const isNewFlight = !document.getElementById("flightIdInput").value;
+        if (isNewFlight) {
+          availSeatsInput.value = totalSeatsInput.value;
+        }
+      });
     }
 
     addFlightForm.addEventListener("submit", (e) => {
       e.preventDefault();
       clearErrors(addFlightForm);
+
+      // Force update duration before submitting
+      updateDuration();
+
+      // Client-side chronology check
+      const depVal = depInput.value;
+      const arrVal = arrInput.value;
+      if (depVal && arrVal) {
+        const depDate = new Date(depVal);
+        const arrDate = new Date(arrVal);
+        if (arrDate <= depDate) {
+          showError(arrInput, "Arrival time must be after departure time.");
+          return;
+        }
+      }
 
       const formData = new FormData(addFlightForm);
 
@@ -666,7 +650,7 @@ document.addEventListener("DOMContentLoaded", () => {
         })
         .catch(error => {
           showGeneralError(addFlightForm, "An unexpected network error occurred.");
-          console.error("Add/Edit Flight Error:", error);
+          // Error handling completed
         });
     });
   }

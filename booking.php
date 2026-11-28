@@ -13,8 +13,6 @@ if (!$flight_id) {
     exit;
 }
 
-$db = Database::getPDO();
-
 // Handle POST booking submit
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json');
@@ -34,7 +32,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($first_name)) $errors['first_name'] = 'First name is required.';
     if (empty($last_name)) $errors['last_name'] = 'Last name is required.';
     if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors['email'] = 'Valid email is required.';
-    if (empty($phone)) $errors['phone'] = 'Phone number is required.';
+    $phone_clean = preg_replace('/[^0-9+]/', '', $phone);
+    if (empty($phone_clean)) {
+        $errors['phone'] = 'Phone number is required.';
+    } elseif (!preg_match('/^(?:\+94|0)?[1-9][0-9]{8}$/', $phone_clean)) {
+        $errors['phone'] = 'Enter a valid Sri Lankan phone number.';
+    }
     if (empty($passport_number)) $errors['passport_number'] = 'Passport/NIC number is required.';
     
     $age = 30; // default
@@ -53,8 +56,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     
     try {
         // Fetch flight price
-        $resFlight = Database::search("SELECT price, available_seats FROM flights WHERE flight_id = '" . $flight_id . "'");
-        $flight = $resFlight ? $resFlight->fetch() : null;
+        $resFlight = mysqli_query($con, "SELECT price, available_seats FROM flights WHERE flight_id = '" . mysqli_real_escape_string($con, $flight_id) . "'");
+        $flight = $resFlight ? mysqli_fetch_assoc($resFlight) : null;
         if (!$flight) {
             echo json_encode(['status' => 'error', 'message' => 'Flight not found.']);
             exit;
@@ -67,13 +70,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
         // Check if seat is taken
         if (!empty($seat_number) && $seat_number !== 'Assigned at check-in') {
-            $resSeatCheck = Database::search("
+            $resSeatCheck = mysqli_query($con, "
                 SELECT COUNT(*) 
                 FROM passengers p
                 JOIN bookings b ON p.bookings_booking_id = b.booking_id
-                WHERE b.flights_flight_id = '" . $flight_id . "' AND p.seat_number = '" . $seat_number . "' AND b.booking_status_booking_status_id != 3
+                WHERE b.flights_flight_id = '" . mysqli_real_escape_string($con, $flight_id) . "' AND p.seat_number = '" . mysqli_real_escape_string($con, $seat_number) . "' AND b.booking_status_booking_status_id != 3
             ");
-            if ($resSeatCheck && $resSeatCheck->fetchColumn() > 0) {
+            $seatRow = $resSeatCheck ? mysqli_fetch_row($resSeatCheck) : null;
+            $seatCount = $seatRow ? $seatRow[0] : 0;
+            if ($seatCount > 0) {
                 echo json_encode(['status' => 'error', 'message' => 'Seat ' . htmlspecialchars($seat_number) . ' is already selected by another passenger. Please select another seat.']);
                 exit;
             }
@@ -86,32 +91,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $gender_id = 1;
         }
         
-        $db = Database::getPDO();
-        $db->beginTransaction();
+        mysqli_begin_transaction($con);
         
         $booking_reference = "VG" . strtoupper(bin2hex(random_bytes(3))); // e.g. VG4A1B6D
         
-        Database::iud("
+        mysqli_query($con, "
             INSERT INTO bookings (booking_reference, booking_date, total_passengers, total_amount, booking_status_booking_status_id, users_user_id, flights_flight_id)
-            VALUES ('" . $booking_reference . "', NOW(), 1, '" . $flight['price'] . "', 2, '" . $_SESSION['user_id'] . "', '" . $flight_id . "')
+            VALUES ('" . mysqli_real_escape_string($con, $booking_reference) . "', NOW(), 1, '" . mysqli_real_escape_string($con, $flight['price']) . "', 2, '" . mysqli_real_escape_string($con, $_SESSION['user_id']) . "', '" . mysqli_real_escape_string($con, $flight_id) . "')
         ");
-        $booking_id = $db->lastInsertId();
+        $booking_id = mysqli_insert_id($con);
         
         $final_seat = $seat_number ? $seat_number : 'Assigned at check-in';
-        Database::iud("
+        mysqli_query($con, "
             INSERT INTO passengers (first_name, last_name, passport_number, age, seat_number, gender_gender_id, bookings_booking_id)
-            VALUES ('" . $first_name . "', '" . $last_name . "', '" . $passport_number . "', '" . $age . "', '" . $final_seat . "', '" . $gender_id . "', '" . $booking_id . "')
+            VALUES ('" . mysqli_real_escape_string($con, $first_name) . "', '" . mysqli_real_escape_string($con, $last_name) . "', '" . mysqli_real_escape_string($con, $passport_number) . "', '" . mysqli_real_escape_string($con, $age) . "', '" . mysqli_real_escape_string($con, $final_seat) . "', '" . mysqli_real_escape_string($con, $gender_id) . "', '" . mysqli_real_escape_string($con, $booking_id) . "')
         ");
         
         $final_payment = $payment_method ? $payment_method : 'Card';
-        Database::iud("
+        mysqli_query($con, "
             INSERT INTO payments (payment_method, payment_date, amount, payment_status_payment_status_id, bookings_booking_id)
-            VALUES ('" . $final_payment . "', NOW(), '" . $flight['price'] . "', 2, '" . $booking_id . "')
+            VALUES ('" . mysqli_real_escape_string($con, $final_payment) . "', NOW(), '" . mysqli_real_escape_string($con, $flight['price']) . "', 2, '" . mysqli_real_escape_string($con, $booking_id) . "')
         ");
         
-        Database::iud("UPDATE flights SET available_seats = available_seats - 1 WHERE flight_id = '" . $flight_id . "'");
+        mysqli_query($con, "UPDATE flights SET available_seats = available_seats - 1 WHERE flight_id = '" . mysqli_real_escape_string($con, $flight_id) . "'");
         
-        $db->commit();
+        mysqli_commit($con);
         
         echo json_encode([
             'status' => 'success',
@@ -121,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
         
     } catch (Exception $e) {
-        if (isset($db) && $db->inTransaction()) $db->rollBack();
+        mysqli_rollback($con);
         echo json_encode(['status' => 'error', 'message' => 'Booking failed: ' . $e->getMessage()]);
         exit;
     }
@@ -129,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // GET request - fetch details for rendering
 try {
-    $result = Database::search("
+    $result = mysqli_query($con, "
         SELECT 
             f.*, 
             a.airline_name, 
@@ -139,22 +143,27 @@ try {
         JOIN airlines a ON f.airlines_airline_id = a.airline_id
         JOIN airpots dep_air ON f.departure_airport_id = dep_air.airpot_id
         JOIN airpots arr_air ON f.arrival_airport_id = arr_air.airpot_id
-        WHERE f.flight_id = '" . $flight_id . "'
+        WHERE f.flight_id = '" . mysqli_real_escape_string($con, $flight_id) . "'
     ");
-    $f = $result ? $result->fetch() : null;
+    $f = $result ? mysqli_fetch_assoc($result) : null;
     if (!$f) {
         header("Location: index.php");
         exit;
     }
     
     // Fetch taken seats
-    $resSeats = Database::search("
+    $resSeats = mysqli_query($con, "
         SELECT p.seat_number 
         FROM passengers p
         JOIN bookings b ON p.bookings_booking_id = b.booking_id
-        WHERE b.flights_flight_id = '" . $flight_id . "' AND b.booking_status_booking_status_id != 3
+        WHERE b.flights_flight_id = '" . mysqli_real_escape_string($con, $flight_id) . "' AND b.booking_status_booking_status_id != 3
     ");
-    $taken_seats = $resSeats ? $resSeats->fetchAll(PDO::FETCH_COLUMN) : [];
+    $taken_seats = [];
+    if ($resSeats) {
+        while ($row = mysqli_fetch_row($resSeats)) {
+            $taken_seats[] = $row[0];
+        }
+    }
     $taken_seats = array_values(array_filter(array_map('trim', $taken_seats)));
 } catch (Exception $e) {
     header("Location: index.php");

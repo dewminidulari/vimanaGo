@@ -13,7 +13,7 @@ if (empty($ref)) {
 }
 
 try {
-    $result = Database::search("
+    $result = mysqli_query($con, "
         SELECT 
             b.booking_id,
             b.booking_reference,
@@ -43,9 +43,9 @@ try {
         JOIN booking_status bs ON b.booking_status_booking_status_id = bs.booking_status_id
         LEFT JOIN passengers p ON p.bookings_booking_id = b.booking_id
         LEFT JOIN gender g ON p.gender_gender_id = g.gender_id
-        WHERE b.booking_reference = '" . $ref . "' AND b.users_user_id = '" . $_SESSION['user_id'] . "'
+        WHERE b.booking_reference = '" . mysqli_real_escape_string($con, $ref) . "' AND b.users_user_id = '" . mysqli_real_escape_string($con, $_SESSION['user_id']) . "'
     ");
-    $booking = $result ? $result->fetch() : null;
+    $booking = $result ? mysqli_fetch_assoc($result) : null;
     
     if (!$booking) {
         header("Location: index.php");
@@ -70,6 +70,7 @@ $arr_date_formatted = date('d M Y', strtotime($booking['arrival_time']));
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,500;0,600;0,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 </head>
 <body>
 <header class="nav">
@@ -101,7 +102,7 @@ $arr_date_formatted = date('d M Y', strtotime($booking['arrival_time']));
       <div class="bp-main">
         <div class="bp-route">
           <span><?php echo htmlspecialchars($booking['departure_code']); ?></span>
-          <span style="color:var(--teal-500);">✈</span>
+          <span style="color:var(--teal-500);"><i class="fa-solid fa-plane"></i></span>
           <span><?php echo htmlspecialchars($booking['arrival_code']); ?></span>
         </div>
         <div class="bp-row"><span>Passenger</span><strong><?php echo htmlspecialchars($booking['first_name'] . ' ' . $booking['last_name']); ?></strong></div>

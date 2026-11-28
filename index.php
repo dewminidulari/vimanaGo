@@ -1,23 +1,26 @@
 <?php 
 require_once 'connection.php'; 
 try {
-    $stmtAirports = Database::search("SELECT * FROM airpots ORDER BY city ASC");
-    $airports = $stmtAirports->fetchAll(PDO::FETCH_ASSOC);
+    $resultAirports = mysqli_query($con, "SELECT * FROM airpots ORDER BY city ASC");
+    $airports = $resultAirports ? mysqli_fetch_all($resultAirports, MYSQLI_ASSOC) : [];
 } catch (Exception $e) {
     $airports = [];
 }
 
 if (!function_exists('getMinPrice')) {
-    function getMinPrice($db, $from, $to, $default) {
+    function getMinPrice($con, $from, $to, $default) {
         try {
-            $stmt = Database::search("
+            $from = mysqli_real_escape_string($con, $from);
+            $to = mysqli_real_escape_string($con, $to);
+            $stmt = mysqli_query($con, "
                 SELECT MIN(f.price) 
                 FROM flights f
                 JOIN airpots dep ON f.departure_airport_id = dep.airpot_id
                 JOIN airpots arr ON f.arrival_airport_id = arr.airpot_id
                 WHERE dep.airpot_code = '" . $from . "' AND arr.airpot_code = '" . $to . "'
             ");
-            $price = $stmt->fetchColumn();
+            $row = $stmt ? mysqli_fetch_row($stmt) : null;
+            $price = $row ? $row[0] : null;
             return $price ? "Rs. " . number_format($price, 0) : "Rs. " . number_format($default, 0);
         } catch (Exception $e) {
             return "Rs. " . number_format($default, 0);
@@ -68,7 +71,7 @@ if (!function_exists('getMinPrice')) {
   <section class="hero">
     <div class="container hero-grid">
       <div>
-        <span class="hero-eyebrow"><span class="dot"></span> Built in Sri Lanka, for Sri Lankan travelers</span>
+
         <h1>Find your next <span class="accent">flight</span>,<br />book it in minutes.</h1>
         <p class="lead">Compare fares across SriLankan Airlines, Emirates, Qatar, Singapore Airlines and more. Pay in rupees. Manage everything from one dashboard.</p>
         <div class="hero-cta">
@@ -77,7 +80,7 @@ if (!function_exists('getMinPrice')) {
         </div>
       </div>
       <div class="hero-art">
-        <div class="plane">✈</div>
+        
         <div class="badge-fly">
           <div>
             <small style="color:var(--muted);">Lowest fare today</small><br />
@@ -157,7 +160,7 @@ if (!function_exists('getMinPrice')) {
             <rect x="3" y="10" width="18" height="12" rx="2" />
           </svg></div>
         <h3>Pay in rupees</h3>
-        <p>Local payment options — bank cards, frimi, eZ Cash — without surprise FX fees at checkout.</p>
+        <p>Local payment options — bank cards, frimi, eZ Cash.</p>
       </div>
 
       <div class="feature">
@@ -174,7 +177,7 @@ if (!function_exists('getMinPrice')) {
             <path d="M12 22s8-4 8-12V5l-8-3-8 3v5c0 8 8 12 8 12z" />
           </svg></div>
         <h3>Secure sessions</h3>
-        <p>PHP session-based auth keeps your bookings private. Cancel within 24 hours, no questions asked.</p>
+        <p>Keeps your bookings private. Cancel within 24 hours, no questions asked.</p>
       </div>
 
     </div>
@@ -194,31 +197,31 @@ if (!function_exists('getMinPrice')) {
         <div class="meta">
           <small>Sri Lanka → UAE</small>
           <h3>Dubai</h3>
-          <div class="price">from <?php echo getMinPrice($db, 'CMB', 'DXB', 64200); ?></div>
+          <div class="price">from <?php echo getMinPrice($con, 'CMB', 'DXB', 64200); ?></div>
         </div>
       </div>
       <div class="dest-card" data-dest="sin" onclick="location.href='results.php?from=CMB&to=SIN'">
         <div class="meta"><small>Singapore</small>
           <h3>Singapore</h3>
-          <div class="price"><?php echo getMinPrice($db, 'CMB', 'SIN', 68900); ?></div>
+          <div class="price"><?php echo getMinPrice($con, 'CMB', 'SIN', 68900); ?></div>
         </div>
       </div>
       <div class="dest-card" data-dest="bkk" onclick="location.href='results.php?from=CMB&to=BKK'">
         <div class="meta"><small>Thailand</small>
           <h3>Bangkok</h3>
-          <div class="price"><?php echo getMinPrice($db, 'CMB', 'BKK', 58700); ?></div>
+          <div class="price"><?php echo getMinPrice($con, 'CMB', 'BKK', 58700); ?></div>
         </div>
       </div>
       <div class="dest-card" data-dest="lhr" onclick="location.href='results.php?from=CMB&to=LHR'">
         <div class="meta"><small>United Kingdom</small>
           <h3>London</h3>
-          <div class="price"><?php echo getMinPrice($db, 'CMB', 'LHR', 198400); ?></div>
+          <div class="price"><?php echo getMinPrice($con, 'CMB', 'LHR', 198400); ?></div>
         </div>
       </div>
       <div class="dest-card" data-dest="hri" onclick="location.href='results.php?from=CMB&to=HRI'">
         <div class="meta"><small>Domestic</small>
           <h3>Hambantota</h3>
-          <div class="price"><?php echo getMinPrice($db, 'CMB', 'HRI', 18500); ?></div>
+          <div class="price"><?php echo getMinPrice($con, 'CMB', 'HRI', 18500); ?></div>
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
 <?php
-require_once 'connection.php';
+require 'connection.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -38,9 +38,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $errors['email'] = 'A valid email is required.';
     }
-    if (empty($phone)) {
+    $phone_clean = preg_replace('/[^0-9+]/', '', $phone);
+    if (empty($phone_clean)) {
         $errors['phone'] = 'Phone number is required.';
-    } elseif (!preg_match('/^(?:\+94|0)?[1-9][0-9]{8}$/', str_replace(' ', '', $phone))) {
+    } elseif (!preg_match('/^(?:\+94|0)?[1-9][0-9]{8}$/', $phone_clean)) {
         $errors['phone'] = 'Enter a valid Sri Lankan phone number (e.g. 0771234567).';
     }
     if (empty($password) || strlen($password) < 8) {
@@ -60,9 +61,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     try {
-        // Check if email already exists
-        $checkRes = Database::search("SELECT COUNT(*) FROM users WHERE email = '" . $email . "'");
-        if ($checkRes && $checkRes->fetchColumn() > 0) {
+        $email_esc = mysqli_real_escape_string($con, $email);
+        // Check email already exists
+        $checkRes = mysqli_query($con, "SELECT COUNT(*) FROM users WHERE email = '" . $email_esc . "'");
+        $checkRow = $checkRes ? mysqli_fetch_row($checkRes) : null;
+        $emailCount = $checkRow ? $checkRow[0] : 0;
+        if ($emailCount > 0) {
             echo json_encode([
                 'status' => 'error',
                 'message' => 'This email address is already registered.',
@@ -73,12 +77,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Combine names
         $full_name = $first_name . ' ' . $last_name;
+        $full_name_esc = mysqli_real_escape_string($con, $full_name);
+        $phone_esc = mysqli_real_escape_string($con, $phone);
 
         // Hash password
         $hashed_password = password_hash($password, PASSWORD_DEFAULT);
+        $hashed_password_esc = mysqli_real_escape_string($con, $hashed_password);
 
         // Insert user record
-        Database::iud("INSERT INTO users (full_name, email, phone, password, created_at, user_role_user_role_id) VALUES ('" . $full_name . "', '" . $email . "', '" . $phone . "', '" . $hashed_password . "', NOW(), '" . $role_id . "')");
+        mysqli_query($con, "INSERT INTO users (full_name, email, phone, password, created_at, user_role_user_role_id) VALUES ('" . $full_name_esc . "', '" . $email_esc . "', '" . $phone_esc . "', '" . $hashed_password_esc . "', NOW(), '" . mysqli_real_escape_string($con, $role_id) . "')");
 
         echo json_encode([
             'status' => 'success',

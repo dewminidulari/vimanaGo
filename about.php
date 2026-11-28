@@ -13,6 +13,7 @@ require_once 'connection.php';
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css" />
 <link rel="stylesheet" href="css/about.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 
 </head>
 <body>
@@ -63,12 +64,17 @@ require_once 'connection.php';
         Founded in Colombo, Sri Lanka, VimanaGo was created to address the gaps in the local travel distribution ecosystem. While global booking portals overlooked the unique, operational demands of regional travel agencies and domestic operators, we built a solution focused specifically on local integration.
       </p>
       <p style="color:var(--ink-2);font-size:1.02rem;line-height:1.6;">
-        Today, VimanaGo connects thousands of passengers with key regional hubs, empowering local independent agents with automated backend controls, flight capacity logs, and real-time revenue analytics dashboards.
+        Today, VimanaGo connects thousands of 
+        passengers with key regional hubs, 
+        empowering local independent agents with
+         automated backend controls, flight capacity logs, 
+         and real-time revenue analytics dashboards.
       </p>
     </div>
     <div class="about-media-box">
       <h3>100% Sri Lankan Built</h3>
-      <p>Headquartered at the WTC Colombo WTC East Tower, our team develops local flight inventory APIs, custom seat-grid selectors, and multi-tier role authentications completely in-house.</p>
+      <p>Our team at Colombo creates 
+        flight booking systems, seat selection tools, and secure login features.</p>
     </div>
   </section>
 
@@ -77,45 +83,22 @@ require_once 'connection.php';
     <h2 style="text-align:center;margin-bottom:32px;">Our Core Pillars</h2>
     <div class="pillars-grid">
       <div class="pillar-card">
-        <div class="pillar-icon">🇱🇰</div>
+        <div class="pillar-icon"><i class="fa-solid fa-map-pin"></i></div>
         <h3>Localized Solutions</h3>
         <p>Tailored options designed for Sri Lankan travelers, matching localized payments options like eZ Cash, Frimi, and direct local bank transfers.</p>
       </div>
       <div class="pillar-card">
-        <div class="pillar-icon">⚙</div>
+        <div class="pillar-icon"><i class="fa-solid fa-users-gear"></i></div>
         <h3>Agent Empowerment</h3>
         <p>Providing independent travel agents and domestic operators with a fully-functional console to scale listings, handle seat maps, and manage status.</p>
       </div>
       <div class="pillar-card">
-        <div class="pillar-icon">🔒</div>
+        <div class="pillar-icon"><i class="fa-solid fa-shield-halved"></i></div>
         <h3>Security & Trust</h3>
         <p>Robust database transactions managing flight availability, secure password hashing, and encrypted cookies for traveler security.</p>
       </div>
     </div>
   </section>
-
-  <!-- Timeline -->
-  <section class="timeline-section">
-    <h2 style="text-align:center;margin-bottom:32px;">Our Journey</h2>
-    <div class="timeline-container">
-      <div class="timeline-item">
-        <div class="timeline-year">2024</div>
-        <h4>Platform Launch</h4>
-        <p>VimanaGo launched as a domestic flight scheduling tracker, streamlining routes Colombo (CMB) to local destinations.</p>
-      </div>
-      <div class="timeline-item">
-        <div class="timeline-year">2025</div>
-        <h4>Database Migration</h4>
-        <p>Transitioned from client-side mock logs to a fully integrated database backend supporting secure traveler checkouts and transactions.</p>
-      </div>
-      <div class="timeline-item">
-        <div class="timeline-year">2026</div>
-        <h4>Fully Functional Agent Side</h4>
-        <p>Released the complete Agent Console featuring SVG revenue trends, live load factor percentages, and full flight management control.</p>
-      </div>
-    </div>
-  </section>
-
 </div>
 
 <footer class="footer" id="help">

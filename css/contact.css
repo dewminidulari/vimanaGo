@@ -1,0 +1,233 @@
+.contact-layout {
+    display: grid;
+    grid-template-columns: 1.25fr 0.75fr;
+    gap: 40px;
+    padding: 48px 24px 80px;
+}
+
+@media (max-width: 900px) {
+    .contact-layout {
+        grid-template-columns: 1fr;
+        gap: 32px;
+        padding: 32px 16px 60px;
+    }
+}
+
+.contact-info-card {
+    background: linear-gradient(135deg, var(--teal-900), #08313b);
+    color: white;
+    border-radius: var(--radius);
+    padding: 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    box-shadow: var(--shadow-lg);
+    position: relative;
+    overflow: hidden;
+}
+
+.contact-info-card::before {
+    content: "";
+    position: absolute;
+    top: -10%;
+    right: -10%;
+    width: 150px;
+    height: 150px;
+    background: radial-gradient(circle, rgba(20, 184, 166, 0.15) 0%, transparent 70%);
+    pointer-events: none;
+}
+
+.contact-info-card h3 {
+    color: white;
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+    margin-bottom: 8px;
+}
+
+.contact-info-card p.card-sub {
+    color: var(--teal-50);
+    opacity: 0.85;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.contact-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.contact-item-icon {
+    width: 44px;
+    height: 44px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--teal-500);
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.contact-item-icon svg {
+    width: 20px;
+    height: 20px;
+}
+
+.contact-item-content h5 {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    opacity: 0.65;
+    margin-bottom: 4px;
+    font-family: var(--font-body);
+    font-weight: 600;
+    color: var(--teal-50);
+}
+
+.contact-item-content p {
+    font-size: 0.98rem;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.95);
+}
+
+.contact-item-content a {
+    color: var(--teal-50);
+    transition: color 0.2s;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.2);
+}
+
+.contact-item-content a:hover {
+    color: var(--teal-500);
+}
+
+.faq-section {
+    margin-top: 16px;
+}
+
+.faq-section h3 {
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    margin-bottom: 16px;
+}
+
+.faq-accordion {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.faq-item {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 16px 20px;
+    cursor: pointer;
+    transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+
+.faq-item:hover {
+    border-color: var(--teal-500);
+    box-shadow: var(--shadow-sm);
+    background: var(--teal-50);
+}
+
+.faq-question {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: var(--ink);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.faq-question svg {
+    width: 16px;
+    height: 16px;
+    color: var(--teal-700);
+    transition: transform 0.3s ease;
+    flex-shrink: 0;
+}
+
+.faq-answer {
+    margin-top: 12px;
+    font-size: 0.9rem;
+    color: var(--muted);
+    line-height: 1.5;
+    display: none;
+    padding-top: 8px;
+    border-top: 1px solid rgba(15, 95, 115, 0.08);
+}
+
+.faq-item.active {
+    border-color: var(--teal-500);
+    background: white;
+}
+
+.faq-item.active .faq-answer {
+    display: block;
+}
+
+.faq-item.active .faq-question svg {
+    transform: rotate(180deg);
+}
+
+.alert {
+    padding: 16px 20px;
+    border-radius: var(--radius-sm);
+    font-size: 0.95rem;
+    margin-bottom: 24px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    animation: slideIn 0.3s ease-out;
+}
+
+.alert-success {
+    background-color: rgba(21, 128, 61, 0.08);
+    color: var(--success);
+    border: 1px solid rgba(21, 128, 61, 0.15);
+}
+
+.alert-error {
+    background-color: rgba(220, 38, 38, 0.08);
+    color: var(--danger);
+    border: 1px solid rgba(220, 38, 38, 0.15);
+}
+
+@keyframes slideIn {
+    from {
+        transform: translateY(-10px);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.social-links {
+    display: flex;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.social-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    display: grid;
+    place-items: center;
+    color: white;
+    transition: background 0.2s, transform 0.2s;
+}
+
+.social-icon:hover {
+    background: var(--teal-500);
+    transform: translateY(-2px);
+}

@@ -1,5 +1,5 @@
 <?php
-require_once 'connection.php';
+require 'connection.php';
 
 // Protect page
 if (!isset($_SESSION['user_id'])) {
@@ -13,345 +13,21 @@ if ($_SESSION['user_role_user_role_id'] != 2) {
     exit;
 }
 
-$db = Database::getPDO();
-
 // Determine view
 $view = $_GET['view'] ?? 'overview';
 if (!in_array($view, ['overview', 'flights', 'bookings', 'customers', 'revenue', 'settings'])) {
     $view = 'overview';
 }
 
-// ----------------------------------------------------
-// AJAX / POST ENDPOINTS
-// ----------------------------------------------------
 
-// Endpoint: Booking details (GET)
-if (isset($_GET['get_booking_details'])) {
-    header('Content-Type: application/json');
-    $booking_id = filter_var($_GET['get_booking_details'], FILTER_VALIDATE_INT);
-    if (!$booking_id) {
-        echo json_encode(['status' => 'error', 'message' => 'Invalid booking ID.']);
-        exit;
-    }
-    try {
-        // Fetch booking info
-        $resBooking = Database::search("
-            SELECT 
-                b.booking_id,
-                b.booking_reference,
-                b.booking_date,
-                b.total_passengers,
-                b.total_amount,
-                bs.booking_status_name,
-                f.flight_name,
-                f.departure_time,
-                f.arrival_time,
-                dep_air.airpot_code AS departure_code,
-                dep_air.city AS departure_city,
-                arr_air.airpot_code AS arrival_code,
-                arr_air.city AS arrival_city,
-                u.full_name AS customer_name,
-                u.email AS customer_email,
-                u.phone AS customer_phone
-            FROM bookings b
-            JOIN flights f ON b.flights_flight_id = f.flight_id
-            JOIN booking_status bs ON b.booking_status_booking_status_id = bs.booking_status_id
-            JOIN users u ON b.users_user_id = u.user_id
-            LEFT JOIN airpots dep_air ON f.departure_airport_id = dep_air.airpot_id
-            LEFT JOIN airpots arr_air ON f.arrival_airport_id = arr_air.airpot_id
-            WHERE b.booking_id = '" . $booking_id . "'
-        ");
-        $booking = $resBooking ? $resBooking->fetch(PDO::FETCH_ASSOC) : null;
-        if (!$booking) {
-            echo json_encode(['status' => 'error', 'message' => 'Booking not found.']);
-            exit;
-        }
+require 'dashboardProcess.php';
 
-        // Fetch passengers
-        $resPassengers = Database::search("
-            SELECT p.first_name, p.last_name, p.passport_number, p.age, p.seat_number, g.gender_type AS gender_name
-            FROM passengers p
-            LEFT JOIN gender g ON p.gender_gender_id = g.gender_id
-            WHERE p.bookings_booking_id = '" . $booking_id . "'
-        ");
-        $passengers = $resPassengers ? $resPassengers->fetchAll(PDO::FETCH_ASSOC) : [];
-
-        // Fetch payment details
-        $resPayment = Database::search("
-            SELECT pay.payment_method, pay.payment_date, pay.amount, ps.payment_status_name
-            FROM payments pay
-            LEFT JOIN payment_status ps ON pay.payment_status_payment_status_id = ps.payment_status_id
-            WHERE pay.bookings_booking_id = '" . $booking_id . "'
-            LIMIT 1
-        ");
-        $payment = $resPayment ? $resPayment->fetch(PDO::FETCH_ASSOC) : null;
-
-        echo json_encode([
-            'status' => 'success',
-            'booking' => $booking,
-            'passengers' => $passengers,
-            'payment' => $payment
-        ]);
-        exit;
-    } catch (Exception $e) {
-        echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $e->getMessage()]);
-        exit;
-    }
-}
-
-// Handling POST methods
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    header('Content-Type: application/json');
-    $action = $_POST['action'] ?? '';
-
-    // Action: Delete flight
-    if ($action === 'delete_flight') {
-        $flight_id = filter_var($_POST['flight_id'] ?? '', FILTER_VALIDATE_INT);
-        if (!$flight_id) {
-            echo json_encode(['status' => 'error', 'message' => 'Invalid flight ID.']);
-            exit;
-        }
-        // Constraint verification
-        $resCheck = Database::search("SELECT COUNT(*) FROM bookings WHERE flights_flight_id = '" . $flight_id . "'");
-        $bookingsCount = $resCheck ? $resCheck->fetchColumn() : 0;
-        if ($bookingsCount > 0) {
-            echo json_encode([
-                'status' => 'error', 
-                'message' => 'Cannot delete flight because it has ' . $bookingsCount . ' active booking(s). You must cancel them before deleting.'
-            ]);
-            exit;
-        }
-        try {
-            Database::iud("DELETE FROM flights WHERE flight_id = '" . $flight_id . "'");
-            echo json_encode(['status' => 'success', 'message' => 'Flight deleted successfully!']);
-            exit;
-        } catch (Exception $e) {
-            echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $e->getMessage()]);
-            exit;
-        }
-    }
-
-    // Action: Update booking status
-    if ($action === 'update_booking_status') {
-        $booking_id = filter_var($_POST['booking_id'] ?? '', FILTER_VALIDATE_INT);
-        $new_status_id = filter_var($_POST['status_id'] ?? '', FILTER_VALIDATE_INT);
-        if (!$booking_id || !$new_status_id) {
-            echo json_encode(['status' => 'error', 'message' => 'Missing required fields.']);
-            exit;
-        }
-        try {
-            $db = Database::getPDO();
-            $db->beginTransaction();
-            // Get booking details
-            $resBooking = Database::search("SELECT flights_flight_id, booking_status_booking_status_id, total_passengers FROM bookings WHERE booking_id = '" . $booking_id . "'");
-            $booking = $resBooking ? $resBooking->fetch() : null;
-            if (!$booking) {
-                echo json_encode(['status' => 'error', 'message' => 'Booking not found.']);
-                exit;
-            }
-
-            $old_status_id = $booking['booking_status_booking_status_id'];
-            $flight_id = $booking['flights_flight_id'];
-            $passengers = $booking['total_passengers'];
-
-            if ($old_status_id != $new_status_id) {
-                // Changing to Cancelled
-                if ($new_status_id == 3) {
-                    Database::iud("UPDATE flights SET available_seats = available_seats + '" . $passengers . "' WHERE flight_id = '" . $flight_id . "'");
-                }
-                // Changing from Cancelled back to active
-                elseif ($old_status_id == 3) {
-                    // Check seat availability
-                    $resFlight = Database::search("SELECT available_seats FROM flights WHERE flight_id = '" . $flight_id . "'");
-                    $avail = $resFlight ? $resFlight->fetchColumn() : 0;
-                    if ($avail < $passengers) {
-                        echo json_encode(['status' => 'error', 'message' => 'Cannot re-activate. Not enough available seats on flight.']);
-                        exit;
-                    }
-                    Database::iud("UPDATE flights SET available_seats = available_seats - '" . $passengers . "' WHERE flight_id = '" . $flight_id . "'");
-                }
-
-                // Save new booking status
-                Database::iud("UPDATE bookings SET booking_status_booking_status_id = '" . $new_status_id . "' WHERE booking_id = '" . $booking_id . "'");
-            }
-
-            $db->commit();
-            echo json_encode(['status' => 'success', 'message' => 'Booking status updated successfully.']);
-            exit;
-        } catch (Exception $e) {
-            if (isset($db) && $db->inTransaction()) $db->rollBack();
-            echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $e->getMessage()]);
-            exit;
-        }
-    }
-
-    // Action: Update agent profile
-    if ($action === 'update_profile') {
-        $full_name = trim($_POST['full_name'] ?? '');
-        $email = trim($_POST['email'] ?? '');
-        $phone = trim($_POST['phone'] ?? '');
-        if (empty($full_name) || empty($email) || empty($phone)) {
-            echo json_encode(['status' => 'error', 'message' => 'All profile fields are required.']);
-            exit;
-        }
-        try {
-            // Check email constraint
-            $resMail = Database::search("SELECT COUNT(*) FROM users WHERE email = '" . $email . "' AND user_id != '" . $_SESSION['user_id'] . "'");
-            $mailCount = $resMail ? $resMail->fetchColumn() : 0;
-            if ($mailCount > 0) {
-                echo json_encode(['status' => 'error', 'message' => 'Email is already in use by another account.']);
-                exit;
-            }
-
-            Database::iud("UPDATE users SET full_name = '" . $full_name . "', email = '" . $email . "', phone = '" . $phone . "' WHERE user_id = '" . $_SESSION['user_id'] . "'");
-            $_SESSION['full_name'] = $full_name;
-
-            echo json_encode(['status' => 'success', 'message' => 'Profile updated successfully.']);
-            exit;
-        } catch (Exception $e) {
-            echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $e->getMessage()]);
-            exit;
-        }
-    }
-
-    // Action: Change agent password
-    if ($action === 'change_password') {
-        $current_pw = $_POST['current_password'] ?? '';
-        $new_pw = $_POST['new_password'] ?? '';
-        $confirm_pw = $_POST['confirm_password'] ?? '';
-        if (empty($current_pw) || empty($new_pw) || empty($confirm_pw)) {
-            echo json_encode(['status' => 'error', 'message' => 'All password fields are required.']);
-            exit;
-        }
-        if ($new_pw !== $confirm_pw) {
-            echo json_encode(['status' => 'error', 'message' => 'New passwords do not match.']);
-            exit;
-        }
-        try {
-            $resUser = Database::search("SELECT password FROM users WHERE user_id = '" . $_SESSION['user_id'] . "'");
-            $user = $resUser ? $resUser->fetch() : null;
-            if (!$user || !password_verify($current_pw, $user['password'])) {
-                echo json_encode(['status' => 'error', 'message' => 'Incorrect current password.']);
-                exit;
-            }
-
-            $new_hash = password_hash($new_pw, PASSWORD_DEFAULT);
-            Database::iud("UPDATE users SET password = '" . $new_hash . "' WHERE user_id = '" . $_SESSION['user_id'] . "'");
-
-            echo json_encode(['status' => 'success', 'message' => 'Password changed successfully.']);
-            exit;
-        } catch (Exception $e) {
-            echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $e->getMessage()]);
-            exit;
-        }
-    }
-
-    // Action: Add or Edit Flight
-    if (isset($_POST['airlines_airline_id'])) {
-        $flight_id = filter_var($_POST['flight_id'] ?? '', FILTER_VALIDATE_INT);
-        $flight_name = trim($_POST['flight_name'] ?? '');
-        $airline_id = filter_var($_POST['airlines_airline_id'] ?? '', FILTER_VALIDATE_INT);
-        $departure_airport_id = filter_var($_POST['departure_airport_id'] ?? '', FILTER_VALIDATE_INT);
-        $arrival_airport_id = filter_var($_POST['arrival_airport_id'] ?? '', FILTER_VALIDATE_INT);
-        $departure_time = trim($_POST['departure_time'] ?? '');
-        $arrival_time = trim($_POST['arrival_time'] ?? '');
-        $duration = trim($_POST['duration'] ?? '');
-        $total_seats = filter_var($_POST['total_seats'] ?? '', FILTER_VALIDATE_INT);
-        $available_seats = filter_var($_POST['available_seats'] ?? '', FILTER_VALIDATE_INT);
-        $price = filter_var($_POST['price'] ?? '', FILTER_VALIDATE_FLOAT);
-        $stops = filter_var($_POST['stops'] ?? '', FILTER_VALIDATE_INT);
-        $baggage_allowance = trim($_POST['baggage_allowance'] ?? '');
-
-        $errors = [];
-        if (empty($flight_name)) $errors['flight_name'] = 'Flight name/code is required.';
-        if (!$airline_id) $errors['airlines_airline_id'] = 'Airline is required.';
-        if (!$departure_airport_id) $errors['departure_airport_id'] = 'Departure airport is required.';
-        if (!$arrival_airport_id) $errors['arrival_airport_id'] = 'Arrival airport is required.';
-        if ($departure_airport_id && $arrival_airport_id && $departure_airport_id === $arrival_airport_id) {
-            $errors['arrival_airport_id'] = 'Departure and arrival airports cannot be the same.';
-        }
-        if (empty($departure_time)) $errors['departure_time'] = 'Departure time is required.';
-        if (empty($arrival_time)) $errors['arrival_time'] = 'Arrival time is required.';
-        if (empty($duration)) $errors['duration'] = 'Duration is required.';
-        if ($total_seats === false || $total_seats < 0) $errors['total_seats'] = 'Invalid total seats.';
-        if ($available_seats === false || $available_seats < 0 || $available_seats > $total_seats) {
-            $errors['available_seats'] = 'Available seats must be between 0 and total seats.';
-        }
-        if ($price === false || $price < 0) $errors['price'] = 'Invalid price.';
-        if ($stops === false || $stops < 0) $errors['stops'] = 'Invalid stops count.';
-        if (empty($baggage_allowance)) $errors['baggage_allowance'] = 'Baggage allowance is required.';
-
-        if (!empty($errors)) {
-            echo json_encode(['status' => 'error', 'errors' => $errors]);
-            exit;
-        }
-
-        try {
-            if ($flight_id) {
-                // Update flight
-                Database::iud("
-                    UPDATE flights SET 
-                        flight_name = '" . $flight_name . "', 
-                        airlines_airline_id = '" . $airline_id . "', 
-                        departure_airport_id = '" . $departure_airport_id . "', 
-                        arrival_airport_id = '" . $arrival_airport_id . "', 
-                        departure_time = '" . $departure_time . "', 
-                        arrival_time = '" . $arrival_time . "', 
-                        duration = '" . $duration . "', 
-                        total_seats = '" . $total_seats . "', 
-                        available_seats = '" . $available_seats . "', 
-                        price = '" . $price . "', 
-                        stops = '" . $stops . "', 
-                        baggage_allowance = '" . $baggage_allowance . "' 
-                    WHERE flight_id = '" . $flight_id . "'
-                ");
-                echo json_encode(['status' => 'success', 'message' => 'Flight updated successfully!']);
-            } else {
-                // Add flight
-                Database::iud("
-                    INSERT INTO flights (
-                        flight_name, 
-                        airlines_airline_id, 
-                        departure_airport_id, 
-                        arrival_airport_id, 
-                        departure_time, 
-                        arrival_time, 
-                        duration, 
-                        total_seats, 
-                        available_seats, 
-                        price, 
-                        stops, 
-                        baggage_allowance
-                    ) VALUES (
-                        '" . $flight_name . "', 
-                        '" . $airline_id . "', 
-                        '" . $departure_airport_id . "', 
-                        '" . $arrival_airport_id . "', 
-                        '" . $departure_time . "', 
-                        '" . $arrival_time . "', 
-                        '" . $duration . "', 
-                        '" . $total_seats . "', 
-                        '" . $available_seats . "', 
-                        '" . $price . "', 
-                        '" . $stops . "', 
-                        '" . $baggage_allowance . "'
-                    )
-                ");
-                echo json_encode(['status' => 'success', 'message' => 'Flight added successfully!']);
-            }
-            exit;
-        } catch (Exception $e) {
-            echo json_encode(['status' => 'error', 'message' => 'Database error: ' . $e->getMessage()]);
-            exit;
-        }
-    }
-}
 
 // Get agent first name
 $name_parts = explode(' ', $_SESSION['full_name']);
 $agent_first_name = htmlspecialchars($name_parts[0]);
 
-// Helper functions
+
 if (!function_exists('getFlightCode')) {
     function getFlightCode($airline_name, $flight_id) {
         if (str_contains($airline_name, 'SriLankan')) return "UL" . (200 + $flight_id);
@@ -372,157 +48,7 @@ if (!function_exists('getFlightRoute')) {
     }
 }
 
-// ----------------------------------------------------
-// DATA FETCHING BY ACTIVE VIEW
-// ----------------------------------------------------
-try {
-    // Dropdowns (always needed for forms)
-    // Dropdowns (always needed for forms)
-    $stmtAirlines = Database::search("SELECT * FROM airlines ORDER BY airline_name ASC");
-    $airlines_list = $stmtAirlines ? $stmtAirlines->fetchAll(PDO::FETCH_ASSOC) : [];
 
-    $stmtAirports = Database::search("SELECT * FROM airpots ORDER BY city ASC");
-    $airports_list = $stmtAirports ? $stmtAirports->fetchAll(PDO::FETCH_ASSOC) : [];
-
-    // Compute live global metrics (Active Flights, Bookings Count, Total Revenue, Load Factor)
-    $stmtActive = Database::search("SELECT COUNT(*) FROM flights");
-    $active_flights_count = $stmtActive ? $stmtActive->fetchColumn() : 0;
-
-    $stmtBookingsCount = Database::search("SELECT COUNT(*) FROM bookings WHERE booking_status_booking_status_id != 3");
-    $total_bookings = $stmtBookingsCount ? $stmtBookingsCount->fetchColumn() : 0;
-
-    $stmtRevenue = Database::search("SELECT SUM(total_amount) FROM bookings WHERE booking_status_booking_status_id != 3");
-    $total_revenue = $stmtRevenue ? $stmtRevenue->fetchColumn() : 0;
-    $total_revenue = $total_revenue ?: 0;
-    $revenue_formatted = number_format($total_revenue / 1000000, 1) . 'M';
-
-    $stmtCapacity = Database::search("SELECT SUM(total_seats) FROM flights");
-    $total_capacity = $stmtCapacity ? $stmtCapacity->fetchColumn() : 1;
-    $total_capacity = $total_capacity ?: 1;
-    $stmtSold = Database::search("SELECT SUM(total_seats - available_seats) FROM flights");
-    $total_sold = $stmtSold ? $stmtSold->fetchColumn() : 0;
-    $total_sold = $total_sold ?: 0;
-    $load_factor = round(($total_sold / $total_capacity) * 100);
-
-    // 1. Overview View Data
-    if ($view === 'overview') {
-        $stmtFlights = Database::search("
-            SELECT f.*, a.airline_name, dep_air.airpot_code AS departure_code, arr_air.airpot_code AS arrival_code
-            FROM flights f 
-            JOIN airlines a ON f.airlines_airline_id = a.airline_id 
-            LEFT JOIN airpots dep_air ON f.departure_airport_id = dep_air.airpot_id
-            LEFT JOIN airpots arr_air ON f.arrival_airport_id = arr_air.airpot_id
-            ORDER BY f.flight_id DESC LIMIT 5
-        ");
-        $flights_list = $stmtFlights ? $stmtFlights->fetchAll(PDO::FETCH_ASSOC) : [];
-
-        $stmtRecent = Database::search("
-            SELECT b.booking_id, b.booking_reference, b.booking_date, b.total_amount, bs.booking_status_name, b.booking_status_booking_status_id, f.flight_name, p.first_name, p.last_name
-            FROM bookings b
-            JOIN flights f ON b.flights_flight_id = f.flight_id
-            JOIN booking_status bs ON b.booking_status_booking_status_id = bs.booking_status_id
-            LEFT JOIN passengers p ON p.bookings_booking_id = b.booking_id
-            ORDER BY b.booking_date DESC LIMIT 5
-        ");
-        $recent_bookings = $stmtRecent ? $stmtRecent->fetchAll(PDO::FETCH_ASSOC) : [];
-    }
-
-    // 2. Flights View Data
-    if ($view === 'flights') {
-        $stmtAllFlights = Database::search("
-            SELECT f.*, a.airline_name, dep_air.airpot_code AS departure_code, arr_air.airpot_code AS arrival_code
-            FROM flights f
-            JOIN airlines a ON f.airlines_airline_id = a.airline_id
-            LEFT JOIN airpots dep_air ON f.departure_airport_id = dep_air.airpot_id
-            LEFT JOIN airpots arr_air ON f.arrival_airport_id = arr_air.airpot_id
-            ORDER BY f.flight_id DESC
-        ");
-        $flights_list = $stmtAllFlights ? $stmtAllFlights->fetchAll(PDO::FETCH_ASSOC) : [];
-    }
-
-    // 3. Bookings View Data
-    if ($view === 'bookings') {
-        $stmtAllBookings = Database::search("
-            SELECT b.booking_id, b.booking_reference, b.booking_date, b.total_passengers, b.total_amount, bs.booking_status_name, b.booking_status_booking_status_id, f.flight_name, u.full_name AS customer_name
-            FROM bookings b
-            JOIN flights f ON b.flights_flight_id = f.flight_id
-            JOIN booking_status bs ON b.booking_status_booking_status_id = bs.booking_status_id
-            JOIN users u ON b.users_user_id = u.user_id
-            ORDER BY b.booking_date DESC
-        ");
-        $bookings_list = $stmtAllBookings ? $stmtAllBookings->fetchAll(PDO::FETCH_ASSOC) : [];
-        
-        $stmtStatuses = Database::search("SELECT * FROM booking_status ORDER BY booking_status_id ASC");
-        $statuses_list = $stmtStatuses ? $stmtStatuses->fetchAll(PDO::FETCH_ASSOC) : [];
-    }
-
-    // 4. Customers View Data
-    if ($view === 'customers') {
-        $stmtCustomers = Database::search("
-            SELECT 
-                u.user_id, u.full_name, u.email, u.phone, u.created_at,
-                COUNT(b.booking_id) AS total_bookings,
-                COALESCE(SUM(CASE WHEN b.booking_status_booking_status_id != 3 THEN b.total_amount ELSE 0 END), 0) AS total_spent
-            FROM users u
-            LEFT JOIN bookings b ON u.user_id = b.users_user_id
-            WHERE u.user_role_user_role_id = 1
-            GROUP BY u.user_id
-            ORDER BY total_spent DESC, total_bookings DESC
-        ");
-        $customers_list = $stmtCustomers ? $stmtCustomers->fetchAll(PDO::FETCH_ASSOC) : [];
-    }
-
-    // 5. Revenue View Data
-    if ($view === 'revenue') {
-        // Monthly breakdown
-        $stmtMonths = Database::search("
-            SELECT DATE_FORMAT(booking_date, '%M %Y') AS month_year, SUM(total_amount) AS monthly_revenue
-            FROM bookings
-            WHERE booking_status_booking_status_id != 3
-            GROUP BY DATE_FORMAT(booking_date, '%Y-%m'), DATE_FORMAT(booking_date, '%M %Y')
-            ORDER BY DATE_FORMAT(booking_date, '%Y-%m') ASC
-            LIMIT 6
-        ");
-        $monthly_revenue = $stmtMonths ? $stmtMonths->fetchAll(PDO::FETCH_ASSOC) : [];
-
-        // Revenue by Route
-        $stmtRoutes = Database::search("
-            SELECT dep_air.airpot_code AS departure_code, arr_air.airpot_code AS arrival_code, SUM(b.total_amount) AS route_revenue
-            FROM bookings b
-            JOIN flights f ON b.flights_flight_id = f.flight_id
-            JOIN airpots dep_air ON f.departure_airport_id = dep_air.airpot_id
-            JOIN airpots arr_air ON f.arrival_airport_id = arr_air.airpot_id
-            WHERE b.booking_status_booking_status_id != 3
-            GROUP BY f.departure_airport_id, f.arrival_airport_id
-            ORDER BY route_revenue DESC
-            LIMIT 5
-        ");
-        $route_revenue = $stmtRoutes ? $stmtRoutes->fetchAll(PDO::FETCH_ASSOC) : [];
-
-        // Revenue by Airline
-        $stmtAirlinesRev = Database::search("
-            SELECT a.airline_name, SUM(b.total_amount) AS airline_revenue
-            FROM bookings b
-            JOIN flights f ON b.flights_flight_id = f.flight_id
-            JOIN airlines a ON f.airlines_airline_id = a.airline_id
-            WHERE b.booking_status_booking_status_id != 3
-            GROUP BY a.airline_id
-            ORDER BY airline_revenue DESC
-            LIMIT 5
-        ");
-        $airline_revenue = $stmtAirlinesRev ? $stmtAirlinesRev->fetchAll(PDO::FETCH_ASSOC) : [];
-    }
-
-    // 6. Settings View Data
-    if ($view === 'settings') {
-        $stmtAgent = Database::search("SELECT * FROM users WHERE user_id = '" . $_SESSION['user_id'] . "'");
-        $agent_profile = $stmtAgent ? $stmtAgent->fetch(PDO::FETCH_ASSOC) : null;
-    }
-
-} catch (Exception $e) {
-    // Handle database error gracefully
-    $error_msg = "Database retrieval error: " . $e->getMessage();
-}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -530,6 +56,7 @@ try {
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Agent Dashboard — VimanaGo</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css" />
@@ -552,14 +79,31 @@ try {
 
 <div class="container dash-grid">
   <!-- SIDEBAR NAVIGATION -->
-  <aside class="sidebar">
-    <a href="dashboard.php?view=overview" class="side-link <?php echo $view === 'overview' ? 'active' : ''; ?>">📊 Overview</a>
-    <a href="dashboard.php?view=flights" class="side-link <?php echo $view === 'flights' ? 'active' : ''; ?>">✈ Flight listings</a>
-    <a href="dashboard.php?view=bookings" class="side-link <?php echo $view === 'bookings' ? 'active' : ''; ?>">🎫 Incoming bookings</a>
-    <a href="dashboard.php?view=customers" class="side-link <?php echo $view === 'customers' ? 'active' : ''; ?>">👥 Customers</a>
-    <a href="dashboard.php?view=revenue" class="side-link <?php echo $view === 'revenue' ? 'active' : ''; ?>">💰 Revenue</a>
-    <a href="dashboard.php?view=settings" class="side-link <?php echo $view === 'settings' ? 'active' : ''; ?>">⚙ Settings</a>
-  </aside>
+ <aside class="sidebar">
+  <a href="dashboard.php?view=overview" class="side-link <?php echo $view === 'overview' ? 'active' : ''; ?>">
+    <i class="fa-solid fa-chart-line"></i> Overview
+  </a>
+
+  <a href="dashboard.php?view=flights" class="side-link <?php echo $view === 'flights' ? 'active' : ''; ?>">
+    <i class="fa-solid fa-plane"></i> Flight listings
+  </a>
+
+  <a href="dashboard.php?view=bookings" class="side-link <?php echo $view === 'bookings' ? 'active' : ''; ?>">
+    <i class="fa-solid fa-ticket"></i> Incoming bookings
+  </a>
+
+  <a href="dashboard.php?view=customers" class="side-link <?php echo $view === 'customers' ? 'active' : ''; ?>">
+    <i class="fa-solid fa-users"></i> Customers
+  </a>
+
+  <a href="dashboard.php?view=revenue" class="side-link <?php echo $view === 'revenue' ? 'active' : ''; ?>">
+    <i class="fa-solid fa-sack-dollar"></i> Revenue
+  </a>
+
+  <a href="dashboard.php?view=settings" class="side-link <?php echo $view === 'settings' ? 'active' : ''; ?>">
+    <i class="fa-solid fa-gear"></i> Settings
+  </a>
+</aside>
 
   <main>
     <!-- TOP NOTIFICATION ALERT -->
@@ -579,45 +123,13 @@ try {
         <button class="btn btn-accent" id="addFlightBtn">+ Add new flight</button>
       </div>
 
-      <div class="stats-grid">
-        <div class="stat"><small>Active flights</small><div class="val"><?php echo $active_flights_count; ?></div><div class="delta">+3 this week</div></div>
-        <div class="stat"><small>Bookings</small><div class="val"><?php echo $total_bookings; ?></div><div class="delta">+12% vs last week</div></div>
-        <div class="stat"><small>Revenue (LKR)</small><div class="val"><?php echo $revenue_formatted; ?></div><div class="delta">+18%</div></div>
-        <div class="stat"><small>Avg. load factor</small><div class="val"><?php echo $load_factor; ?>%</div><div class="delta">+4 pts</div></div>
+      <div class="stats-grid-3">
+        <div class="stat"><small>Active flights</small><div class="val"><?php echo $active_flights_count; ?></div></div>
+        <div class="stat"><small>Bookings</small><div class="val"><?php echo $total_bookings; ?></div></div>
+        <div class="stat"><small>Revenue (LKR)</small><div class="val"><?php echo $revenue_formatted; ?></div></div>
       </div>
 
-      <div class="table-card" style="margin-bottom:24px;">
-        <div class="table-head">
-          <h3 style="font-family:var(--font-body);font-size:1.05rem;">Flight Listings Summary</h3>
-          <a href="dashboard.php?view=flights" class="btn btn-outline" style="padding:8px 14px;font-size:.85rem;">Manage all</a>
-        </div>
-        <table class="data">
-          <thead><tr><th>Flight</th><th>Route</th><th>Schedule</th><th>Seats sold</th><th>Status</th></tr></thead>
-          <tbody>
-            <?php if (empty($flights_list)): ?>
-              <tr><td colspan="5" style="text-align:center;color:var(--muted);">No flights scheduled yet.</td></tr>
-            <?php else: ?>
-              <?php foreach ($flights_list as $row): ?>
-                <?php
-                $f_code = !empty($row['flight_name']) ? $row['flight_name'] : getFlightCode($row['airline_name'], $row['flight_id']);
-                $f_route = getFlightRoute($row);
-                $f_schedule = date('D · H:i', strtotime($row['departure_time']));
-                $seats_sold = ($row['total_seats'] - $row['available_seats']) . ' / ' . $row['total_seats'];
-                $status_class = $row['available_seats'] <= 0 ? "cancelled" : ($row['available_seats'] < 15 ? "pending" : "confirmed");
-                $status_text = $row['available_seats'] <= 0 ? "Sold out" : ($row['available_seats'] < 15 ? "Low seats" : "Active");
-                ?>
-                <tr>
-                  <td><strong><?php echo htmlspecialchars($f_code); ?></strong></td>
-                  <td><?php echo htmlspecialchars($f_route); ?></td>
-                  <td><?php echo htmlspecialchars($f_schedule); ?></td>
-                  <td><?php echo htmlspecialchars($seats_sold); ?></td>
-                  <td><span class="status <?php echo $status_class; ?>"><?php echo htmlspecialchars($status_text); ?></span></td>
-                </tr>
-              <?php endforeach; ?>
-            <?php endif; ?>
-          </tbody>
-        </table>
-      </div>
+
 
       <div class="table-card">
         <div class="table-head">
@@ -666,9 +178,10 @@ try {
         <button class="btn btn-accent" id="addFlightBtn">+ Add new flight</button>
       </div>
 
-      <div class="search-bar-wrap">
-        <input type="text" id="flightsSearchInput" placeholder="🔍 Search flights by code, route, or airline..." />
-      </div>
+    <div class="search-bar-wrap">
+          <input type="text" id="flightsSearchInput" placeholder="Search flights by code, route, or airline..." />
+          <i class="fa-solid fa-magnifying-glass search-icon"></i>
+        </div>
 
       <div class="table-card">
         <table class="data" id="flightsTable">
@@ -721,7 +234,6 @@ try {
                          data-avail="<?php echo $row['available_seats']; ?>"
                          data-stops="<?php echo $row['stops']; ?>"
                          data-baggage="<?php echo htmlspecialchars($row['baggage_allowance']); ?>">Edit</a>
-                      <a href="#" class="action-link delete delete-flight-btn" data-id="<?php echo $row['flight_id']; ?>">Delete</a>
                     </div>
                   </td>
                 </tr>
@@ -741,7 +253,8 @@ try {
       </div>
 
       <div class="search-bar-wrap">
-        <input type="text" id="bookingsSearchInput" placeholder="🔍 Search bookings by reference or customer..." />
+        <input type="text" id="bookingsSearchInput" placeholder="Search bookings by reference or customer..." />
+        <i class="fa-solid fa-magnifying-glass search-icon"></i>
       </div>
 
       <div class="table-card">
@@ -774,14 +287,7 @@ try {
                   <td><?php echo date('d M Y', strtotime($b['booking_date'])); ?></td>
                   <td>Rs. <?php echo number_format($b['total_amount'], 0); ?></td>
                   <td>
-                    <select class="change-status-select sort-select" style="padding:6px 10px;font-size:0.85rem;" 
-                            data-id="<?php echo $b['booking_id']; ?>">
-                      <?php foreach ($statuses_list as $s): ?>
-                        <option value="<?php echo $s['booking_status_id']; ?>" <?php echo $b['booking_status_booking_status_id'] == $s['booking_status_id'] ? 'selected' : ''; ?>>
-                          <?php echo htmlspecialchars($s['booking_status_name']); ?>
-                        </option>
-                      <?php endforeach; ?>
-                    </select>
+                    <span class="status <?php echo $status_class; ?>"><?php echo htmlspecialchars($b['booking_status_name']); ?></span>
                   </td>
                   <td>
                     <button class="btn btn-outline view-booking-details-btn" style="padding:6px 12px;font-size:0.82rem;" data-id="<?php echo $b['booking_id']; ?>">Details</button>
@@ -803,7 +309,8 @@ try {
       </div>
 
       <div class="search-bar-wrap">
-        <input type="text" id="customersSearchInput" placeholder="🔍 Search customers by name or email..." />
+        <input type="text" id="customersSearchInput" placeholder="Search customers by name or email..." />
+        <i class="fa-solid fa-magnifying-glass search-icon"></i>
       </div>
 
       <div class="table-card">
@@ -853,85 +360,7 @@ try {
         <div class="stat"><small>Seat Load Factor</small><div class="val"><?php echo $load_factor; ?>%</div><div class="delta">Capacity ratio</div></div>
       </div>
 
-      <div class="analytics-grid">
-        <!-- Monthly Revenue Chart -->
-        <div class="chart-card">
-          <div class="chart-title">Monthly Earning Trend (LKR)</div>
-          <div class="chart-bars">
-            <?php if (empty($monthly_revenue)): ?>
-              <div style="width:100%;height:100%;display:grid;place-items:center;color:var(--muted);">No booking trends recorded.</div>
-            <?php else: ?>
-              <?php 
-              $max_rev = max(array_column($monthly_revenue, 'monthly_revenue')) ?: 1;
-              foreach ($monthly_revenue as $idx => $m): 
-                $height_percent = round(($m['monthly_revenue'] / $max_rev) * 100);
-                $bar_val = 'Rs. ' . number_format($m['monthly_revenue'], 0);
-                $is_even = ($idx % 2 === 0);
-              ?>
-                <div class="chart-bar-col">
-                  <div class="chart-bar <?php echo $is_even ? '' : 'chart-bar-orange'; ?>" 
-                       style="height: <?php echo max($height_percent, 5); ?>%;" 
-                       data-value="<?php echo $bar_val; ?>"></div>
-                  <div class="chart-label"><?php echo htmlspecialchars($m['month_year']); ?></div>
-                </div>
-              <?php endforeach; ?>
-            <?php endif; ?>
-          </div>
-        </div>
 
-        <!-- Share metrics list -->
-        <div class="chart-card">
-          <div class="chart-title">Route Performance Share</div>
-          <div class="gauges-list">
-            <?php if (empty($route_revenue)): ?>
-              <div style="color:var(--muted);text-align:center;padding:20px;">No route sales records.</div>
-            <?php else: ?>
-              <?php 
-              $total_route_rev = array_sum(array_column($route_revenue, 'route_revenue')) ?: 1;
-              foreach ($route_revenue as $idx => $r):
-                $pct = round(($r['route_revenue'] / $total_route_rev) * 100);
-                $is_even = ($idx % 2 === 0);
-              ?>
-                <div class="gauge-item">
-                  <div class="gauge-meta">
-                    <span><?php echo htmlspecialchars($r['departure_code'] . ' → ' . $r['arrival_code']); ?></span>
-                    <small>Rs. <?php echo number_format($r['route_revenue'], 0); ?> (<?php echo $pct; ?>%)</small>
-                  </div>
-                  <div class="gauge-track">
-                    <div class="gauge-bar <?php echo $is_even ? '' : 'orange'; ?>" style="width: <?php echo $pct; ?>%;"></div>
-                  </div>
-                </div>
-              <?php endforeach; ?>
-            <?php endif; ?>
-          </div>
-        </div>
-      </div>
-
-      <div class="chart-card" style="max-width: 600px;">
-        <div class="chart-title">Sales by Operating Airline</div>
-        <div class="gauges-list">
-          <?php if (empty($airline_revenue)): ?>
-            <div style="color:var(--muted);text-align:center;padding:20px;">No airline sales records.</div>
-          <?php else: ?>
-            <?php 
-            $total_air_rev = array_sum(array_column($airline_revenue, 'airline_revenue')) ?: 1;
-            foreach ($airline_revenue as $idx => $a):
-              $pct = round(($a['airline_revenue'] / $total_air_rev) * 100);
-              $is_even = ($idx % 2 === 0);
-            ?>
-              <div class="gauge-item">
-                <div class="gauge-meta">
-                  <span><?php echo htmlspecialchars($a['airline_name']); ?></span>
-                  <small>Rs. <?php echo number_format($a['airline_revenue'], 0); ?> (<?php echo $pct; ?>%)</small>
-                </div>
-                <div class="gauge-track">
-                  <div class="gauge-bar <?php echo $is_even ? 'orange' : ''; ?>" style="width: <?php echo $pct; ?>%;"></div>
-                </div>
-              </div>
-            <?php endforeach; ?>
-          <?php endif; ?>
-        </div>
-      </div>
     <?php endif; ?>
 
 
@@ -966,36 +395,11 @@ try {
         </form>
       </div>
 
-      <div class="card settings-card">
-        <div class="settings-section-title">Change Password</div>
-        <form id="changePasswordForm">
-          <input type="hidden" name="action" value="change_password" />
-          <div class="form-grid">
-            <div class="field">
-              <label>Current Password</label>
-              <input type="password" name="current_password" required />
-            </div>
-          </div>
-          <div class="form-grid">
-            <div class="field">
-              <label>New Password</label>
-              <input type="password" name="new_password" required />
-            </div>
-            <div class="field">
-              <label>Confirm New Password</label>
-              <input type="password" name="confirm_password" required />
-            </div>
-          </div>
-          <button type="submit" class="btn btn-accent" style="margin-top: 10px;">Update Password</button>
-        </form>
-      </div>
+
     <?php endif; ?>
   </main>
 </div>
 
-<!-- ==================================================== -->
-<!-- DIALOGS & MODALS -->
-<!-- ==================================================== -->
 
 <!-- Modal: Add / Edit Flight -->
 <div id="addFlightModal" class="modal-backdrop">

@@ -7,11 +7,13 @@ if (session_status() === PHP_SESSION_NONE) {
 
 
 if (!isset($_SESSION['user_id']) && isset($_COOKIE['remember_me'])) {
-    list($cookie_user_id, $cookie_token) = explode(':', $_COOKIE['remember_me'], 2);
-    if ($cookie_user_id && $cookie_token) {
+    $parts = explode(':', $_COOKIE['remember_me'], 2);
+    if (count($parts) === 2) {
+        $cookie_user_id = $parts[0];
+        $cookie_token = $parts[1];
         try {
-            $result = Database::search("SELECT * FROM users WHERE user_id = '" . $cookie_user_id . "'");
-            if ($result && $user = $result->fetch()) {
+            $result = mysqli_query($con, "SELECT * FROM users WHERE user_id = '" . mysqli_real_escape_string($con, $cookie_user_id) . "'");
+            if ($result && $user = mysqli_fetch_assoc($result)) {
                 if ($user['remember_token'] !== null && hash_equals($user['remember_token'], hash('sha256', $cookie_token))) {
                     $_SESSION['user_id'] = $user['user_id'];
                     $_SESSION['full_name'] = $user['full_name'];
@@ -66,8 +68,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     try {
         // Retrieve user by email and role ID
-        $result = Database::search("SELECT * FROM users WHERE email = '" . $email . "' AND user_role_user_role_id = '" . $role_id . "'");
-        $user = $result ? $result->fetch() : null;
+        $result = mysqli_query($con, "SELECT * FROM users WHERE email = '" . mysqli_real_escape_string($con, $email) . "' AND user_role_user_role_id = '" . mysqli_real_escape_string($con, $role_id) . "'");
+        $user = $result ? mysqli_fetch_assoc($result) : null;
 
         if ($user && password_verify($password, $user['password'])) {
             // Credentials are valid, start session
@@ -81,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $hashed_token = hash('sha256', $raw_token);
 
                 // Update remember_token in DB
-                Database::iud("UPDATE users SET remember_token = '" . $hashed_token . "' WHERE user_id = '" . $user['user_id'] . "'");
+                mysqli_query($con, "UPDATE users SET remember_token = '" . mysqli_real_escape_string($con, $hashed_token) . "' WHERE user_id = '" . mysqli_real_escape_string($con, $user['user_id']) . "'");
 
                 // Set secure httponly cookie for 30 days
                 setcookie('remember_me', $user['user_id'] . ':' . $raw_token, time() + 86400 * 30, "/", "", false, true);
@@ -139,7 +141,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <h2>Your sky, one tap away.</h2>
       <p>Sign in to manage bookings, track your trips, and pick up where you left off.</p>
     </div>
-    <small style="opacity:.6;">© 2026 VimanaGo · Built in Sri Lanka</small>
+    <small style="opacity:.6;">© 2026 VimanaGo</small>
   </div>
 
   <div class="auth-form-wrap">

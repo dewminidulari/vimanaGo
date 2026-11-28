@@ -10,13 +10,15 @@ $from_city = 'Colombo';
 $to_city = 'Destination';
 
 if (!empty($from)) {
-    $res = Database::search("SELECT city FROM airpots WHERE airpot_code = '" . $from . "'");
-    $row = $res ? $res->fetch() : null;
+    $from_esc = mysqli_real_escape_string($con, $from);
+    $res = mysqli_query($con, "SELECT city FROM airpots WHERE airpot_code = '" . $from_esc . "'");
+    $row = $res ? mysqli_fetch_assoc($res) : null;
     if ($row) $from_city = trim($row['city']);
 }
 if (!empty($to)) {
-    $res = Database::search("SELECT city FROM airpots WHERE airpot_code = '" . $to . "'");
-    $row = $res ? $res->fetch() : null;
+    $to_esc = mysqli_real_escape_string($con, $to);
+    $res = mysqli_query($con, "SELECT city FROM airpots WHERE airpot_code = '" . $to_esc . "'");
+    $row = $res ? mysqli_fetch_assoc($res) : null;
     if ($row) $to_city = trim($row['city']);
 }
 
@@ -35,25 +37,25 @@ $sql = "
 ";
 
 if (!empty($from)) {
-    $sql .= " AND dep_air.airpot_code = '" . $from . "'";
+    $sql .= " AND dep_air.airpot_code = '" . mysqli_real_escape_string($con, $from) . "'";
 }
 if (!empty($to)) {
-    $sql .= " AND arr_air.airpot_code = '" . $to . "'";
+    $sql .= " AND arr_air.airpot_code = '" . mysqli_real_escape_string($con, $to) . "'";
 }
 if (!empty($date)) {
-    $sql .= " AND DATE(f.departure_time) = '" . $date . "'";
+    $sql .= " AND DATE(f.departure_time) = '" . mysqli_real_escape_string($con, $date) . "'";
 }
 
 $sql .= " ORDER BY f.price ASC";
-$result = Database::search($sql);
-$flights = $result ? $result->fetchAll(PDO::FETCH_ASSOC) : [];
+$result = mysqli_query($con, $sql);
+$flights = $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : [];
 
 // If no results, show fallback options
 $fallback_type = 'none';
 if (empty($flights)) {
     if (!empty($from) && !empty($to)) {
         // Try showing same route on other dates first
-        $resultFallback = Database::search("
+        $resultFallback = mysqli_query($con, "
             SELECT 
                 f.*, 
                 a.airline_name, 
@@ -63,10 +65,10 @@ if (empty($flights)) {
             JOIN airlines a ON f.airlines_airline_id = a.airline_id
             JOIN airpots dep_air ON f.departure_airport_id = dep_air.airpot_id
             JOIN airpots arr_air ON f.arrival_airport_id = arr_air.airpot_id
-            WHERE dep_air.airpot_code = '" . $from . "' AND arr_air.airpot_code = '" . $to . "'
+            WHERE dep_air.airpot_code = '" . mysqli_real_escape_string($con, $from) . "' AND arr_air.airpot_code = '" . mysqli_real_escape_string($con, $to) . "'
             ORDER BY f.price ASC
         ");
-        $flights = $resultFallback ? $resultFallback->fetchAll(PDO::FETCH_ASSOC) : [];
+        $flights = $resultFallback ? mysqli_fetch_all($resultFallback, MYSQLI_ASSOC) : [];
         if (!empty($flights)) {
             $fallback_type = 'route';
         }
@@ -97,6 +99,7 @@ function getAirlineCode($name) {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 </head>
 <body>
 
@@ -182,7 +185,7 @@ function getAirlineCode($name) {
     <div id="flightList">
       <?php if (empty($flights)): ?>
         <div class="card" style="padding: 48px; text-align: center; color: var(--muted); background: white;">
-          <div style="font-size: 3.5rem; margin-bottom: 20px;">✈️</div>
+          <div style="font-size: 3.5rem; margin-bottom: 20px; color: var(--muted);"><i class="fa-solid fa-plane-slash"></i></div>
           <h3 style="margin-bottom: 10px; color: var(--ink); font-family: var(--font-display); font-size: 1.5rem;">No Flights Found</h3>
           <p style="max-width: 45ch; margin: 0 auto 24px; font-size: 0.95rem; line-height: 1.6;">We couldn't find any scheduled flights matching your route from <strong><?php echo htmlspecialchars($from_city); ?></strong> to <strong><?php echo htmlspecialchars($to_city); ?></strong>.</p>
           <a href="index.php" class="btn btn-accent">Modify Search</a>

@@ -19,24 +19,23 @@ if (isset($_GET['cancel_id'])) {
     if ($cancel_id) {
         try {
             // Verify ownership and status is not already cancelled
-            $resVerify = Database::search("SELECT flights_flight_id, booking_status_booking_status_id FROM bookings WHERE booking_id = '" . $cancel_id . "' AND users_user_id = '" . $_SESSION['user_id'] . "'");
-            $booking = $resVerify ? $resVerify->fetch() : null;
+            $resVerify = mysqli_query($con, "SELECT flights_flight_id, booking_status_booking_status_id FROM bookings WHERE booking_id = '" . mysqli_real_escape_string($con, $cancel_id) . "' AND users_user_id = '" . mysqli_real_escape_string($con, $_SESSION['user_id']) . "'");
+            $booking = $resVerify ? mysqli_fetch_assoc($resVerify) : null;
             
             if ($booking && $booking['booking_status_booking_status_id'] != 3) {
-                $db = Database::getPDO();
-                $db->beginTransaction();
+                mysqli_begin_transaction($con);
                 
                 // Update booking status to Cancelled (3)
-                Database::iud("UPDATE bookings SET booking_status_booking_status_id = 3 WHERE booking_id = '" . $cancel_id . "'");
+                mysqli_query($con, "UPDATE bookings SET booking_status_booking_status_id = 3 WHERE booking_id = '" . mysqli_real_escape_string($con, $cancel_id) . "'");
                 
                 // Restore flight seat availability
-                Database::iud("UPDATE flights SET available_seats = available_seats + 1 WHERE flight_id = '" . $booking['flights_flight_id'] . "'");
+                mysqli_query($con, "UPDATE flights SET available_seats = available_seats + 1 WHERE flight_id = '" . mysqli_real_escape_string($con, $booking['flights_flight_id']) . "'");
                 
-                $db->commit();
+                mysqli_commit($con);
                 $_SESSION['success_msg'] = "Booking cancelled successfully.";
             }
         } catch (Exception $e) {
-            if (isset($db) && $db->inTransaction()) $db->rollBack();
+            mysqli_rollback($con);
             $_SESSION['error_msg'] = "Cancellation failed: " . $e->getMessage();
         }
     }
@@ -46,7 +45,7 @@ if (isset($_GET['cancel_id'])) {
 
 // Retrieve bookings
 try {
-    $resultBookings = Database::search("
+    $resultBookings = mysqli_query($con, "
         SELECT 
             b.booking_id,
             b.booking_reference,
@@ -68,10 +67,10 @@ try {
         JOIN airpots arr_air ON f.arrival_airport_id = arr_air.airpot_id
         JOIN booking_status bs ON b.booking_status_booking_status_id = bs.booking_status_id
         LEFT JOIN passengers p ON p.bookings_booking_id = b.booking_id
-        WHERE b.users_user_id = '" . $_SESSION['user_id'] . "'
+        WHERE b.users_user_id = '" . mysqli_real_escape_string($con, $_SESSION['user_id']) . "'
         ORDER BY b.booking_date DESC
     ");
-    $bookings = $resultBookings ? $resultBookings->fetchAll(PDO::FETCH_ASSOC) : [];
+    $bookings = $resultBookings ? mysqli_fetch_all($resultBookings, MYSQLI_ASSOC) : [];
 } catch (Exception $e) {
     $bookings = [];
 }
@@ -98,6 +97,7 @@ foreach ($bookings as $b) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 </head>
 <body>
 <header class="nav">
@@ -155,7 +155,7 @@ foreach ($bookings as $b) {
       ?>
       <div class="booking-row">
         <div>
-          <div class="route"><?php echo htmlspecialchars($b['departure_code'] . ' → ' . $b['arrival_code']); ?> <span style="color:var(--teal-500);font-size:1rem;">✈</span></div>
+          <div class="route"><?php echo htmlspecialchars($b['departure_code'] . ' → ' . $b['arrival_code']); ?> <span style="color:var(--teal-500);font-size:1rem;"><i class="fa-solid fa-plane"></i></span></div>
           <div class="meta"><?php echo htmlspecialchars($b['airline_name'] . ' ' . $b['flight_name']); ?> · <?php echo htmlspecialchars($dep_time_formatted); ?> · Seat <?php echo htmlspecialchars($b['seat_number'] ? $b['seat_number'] : 'Assigned'); ?> · Ref <?php echo htmlspecialchars($b['booking_reference']); ?></div>
           <div style="margin-top:8px;"><span class="status confirmed"><?php echo htmlspecialchars($b['booking_status_name']); ?></span></div>
         </div>
@@ -179,7 +179,7 @@ foreach ($bookings as $b) {
       ?>
       <div class="booking-row" style="opacity:.75;">
         <div>
-          <div class="route"><?php echo htmlspecialchars($b['departure_code'] . ' → ' . $b['arrival_code']); ?> ✈</div>
+          <div class="route"><?php echo htmlspecialchars($b['departure_code'] . ' → ' . $b['arrival_code']); ?> <span style="font-size:0.9rem;"><i class="fa-solid fa-plane"></i></span></div>
           <div class="meta"><?php echo htmlspecialchars($b['airline_name'] . ' ' . $b['flight_name']); ?> · <?php echo htmlspecialchars($dep_time_formatted); ?> · Seat <?php echo htmlspecialchars($b['seat_number']); ?> · Ref <?php echo htmlspecialchars($b['booking_reference']); ?></div>
           <div style="margin-top:8px;"><span class="status <?php echo $status_class; ?>"><?php echo htmlspecialchars($b['booking_status_name']); ?></span></div>
         </div>

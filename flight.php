@@ -4,13 +4,13 @@ require_once 'connection.php';
 $flight_id = filter_var($_GET['id'] ?? '', FILTER_VALIDATE_INT);
 
 if (!$flight_id) {
-    // If no ID or not integer, redirect to index
+   
     header("Location: index.php");
     exit;
 }
 
 try {
-    $result = Database::search("
+    $result = mysqli_query($con, "
         SELECT 
             f.*, 
             a.airline_name, 
@@ -24,9 +24,9 @@ try {
         JOIN airlines a ON f.airlines_airline_id = a.airline_id
         JOIN airpots dep_air ON f.departure_airport_id = dep_air.airpot_id
         JOIN airpots arr_air ON f.arrival_airport_id = arr_air.airpot_id
-        WHERE f.flight_id = '" . $flight_id . "'
+        WHERE f.flight_id = '" . mysqli_real_escape_string($con, $flight_id) . "'
     ");
-    $f = $result ? $result->fetch() : null;
+    $f = $result ? mysqli_fetch_assoc($result) : null;
     
     if (!$f) {
         header("Location: index.php");
